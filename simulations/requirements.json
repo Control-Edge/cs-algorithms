@@ -1,0 +1,24 @@
+{
+  "requirements": [
+    {
+      "id": "PID-PERF-001",
+      "description": "After a setpoint change, the plant output enters setpoint +/- SettlingTolerance (0.02) within SettlingTime (2 s) and stays there for 1 s."
+    },
+    {
+      "id": "PID-PERF-002",
+      "description": "Once SettlingTime (2 s) has passed since the last setpoint change, the plant output stays within setpoint +/- SettlingTolerance (0.02)."
+    },
+    {
+      "id": "LCC-SAF-001",
+      "description": "With cruise control on, the line-follower car never loses the line (the line stays under the sensor array)."
+    },
+    {
+      "id": "LCC-PERF-002",
+      "description": "With cruise control on, the car finishes the track within TimeLimit (11 s), on a battery sagging from 100 % to 80 %."
+    },
+    {
+      "id": "LCC-PERF-003",
+      "description": "With cruise control on, the car's peak speed in the tight curve is at most CurveSlowdown (0.8) times its peak speed on the straights."
+    }
+  ]
+}

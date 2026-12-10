@@ -13,6 +13,13 @@
  *      straights, and must finish the track in time.
  *   2. Cruise control off, constant full speed, full battery: the car must
  *      lose the line - proves the track actually needs the cruise control.
+ *
+ * Requirements verified in scenario 1 (see requirements.json):
+ *   LCC-SAF-001   With cruise control on, the car never loses the line.
+ *   LCC-PERF-002  With cruise control on, the car finishes the track within TimeLimit.
+ *   LCC-PERF-003  Peak speed in the tight curve is at most CurveSlowdown x the peak
+ *                 speed on the straights.
+ * Scenario 2 has its own rule, traced to no requirement: it checks the test itself.
  */
 
 #include "cppmodel/CModel.h"
@@ -20,6 +27,7 @@
 #include "CPid.h"
 #include "models/CLineCarModel.h"
 
+#include <math.h>
 #include <stdint.h>
 
 #define STEP_MS 10UL      /* simulation step = controller period */
@@ -38,9 +46,15 @@ static uint8_t lineDetected;
 static double baseSpeed;
 
 static uint8_t lineLost;
+static double peakLineOffset_mm; /* largest |line offset at the sensors| this scenario */
 static double peakStraightSpeed;
 static double peakTightCurveSpeed;
 static unsigned long finishTime_ms;
+
+static CppModelRule_t neverLoseLineRule;
+static CppModelRule_t finishInTimeRule;
+static CppModelRule_t curveSlowdownRule;
+static CppModelRule_t cruiseOffLosesLineRule;
 
 static double clamp(double value, double low, double high)
 {
@@ -83,9 +97,24 @@ static void InitScenario(void)
     baseSpeed = 0.0;
 
     lineLost = 0;
+    peakLineOffset_mm = 0.0;
     peakStraightSpeed = 0.0;
     peakTightCurveSpeed = 0.0;
     finishTime_ms = 0;
+}
+
+static void Init(CModelSimulation_ts *self, unsigned long stepTime_ms)
+{
+    const double timeLimit_s = CppModel_getParameterF64(self, "TimeLimit", 11.0);
+    (void)stepTime_ms;
+
+    neverLoseLineRule = CppModel_ruleAlways(self, "LCC-SAF-001 never loses the line", 0.0);
+    CppModel_ruleSignal(neverLoseLineRule, "LineOffsetAtSensors [mm]");
+    finishInTimeRule = CppModel_ruleResponse(self, "LCC-PERF-002 finishes within time limit", timeLimit_s, 0.0);
+    CppModel_ruleSignal(finishInTimeRule, "Finished");
+    curveSlowdownRule = CppModel_ruleAlways(self, "LCC-PERF-003 slower in tight curve", 0.0);
+    cruiseOffLosesLineRule = CppModel_ruleAlways(self, "Scenario 2 cruise off loses line", 0.0);
+    CppModel_ruleSignal(cruiseOffLosesLineRule, "LineLost");
 }
 
 CMODEL_CYCLIC()
@@ -97,7 +126,6 @@ CMODEL_CYCLIC()
     if (scenario > SCENARIO_COUNT)
     {
         /* CppModel also runs the step at exactly the end time */
-        CppModel_setOutputU8(self, "CppModel.StepResult", 1);
         return;
     }
     if (localTime == 0)
@@ -116,7 +144,6 @@ CMODEL_CYCLIC()
     const double kp = CppModel_getParameterF64(self, "SteerKp", 0.6);
     const double kd = CppModel_getParameterF64(self, "SteerKd", 0.015);
     const double batteryEnd = CppModel_getParameterF64(self, "BatteryEnd", 0.8);
-    const double timeLimit_s = CppModel_getParameterF64(self, "TimeLimit", 11.0);
     const double curveSlowdown = CppModel_getParameterF64(self, "CurveSlowdown", 0.8);
 
     /* Environment: battery sag the controller cannot see */
@@ -128,6 +155,13 @@ CMODEL_CYCLIC()
     baseSpeed = cruiseEnabled ? line_cruise_cyclic(&cruise, linePosition, lineDetected, &cruiseState, dt)
                               : cruise.max_speed;
     const double steer = pid_cyclic(kp, 0.0, kd, linePosition, &steerState, dt);
+
+    /* Line is lost once it is outside the outermost sensors (no gaps between them) */
+    const double lineVisibleLimit_mm =
+        (0.5 * (LINE_CAR_SENSOR_COUNT - 1) * car.config.sensor_pitch + 0.5 * car.config.line_width) * 1000.0;
+    const uint8_t finishedBeforeStep = car.finished;
+    uint8_t lostThisStep = 0;
+    double stepLineOffset_mm = 0.0;
 
     /* Stop at the finish line, and once the line is lost in scenario 2 */
     const uint8_t stop = car.finished || (!cruiseEnabled && lineLost);
@@ -146,9 +180,15 @@ CMODEL_CYCLIC()
         {
             lineVisible |= car.sensors.ir[s];
         }
-        if (!lineVisible && !car.finished)
+        if (!car.finished)
         {
-            lineLost = 1;
+            const double offset_mm = fabs(car.line_offset_at_sensors) * 1000.0;
+            stepLineOffset_mm = offset_mm > stepLineOffset_mm ? offset_mm : stepLineOffset_mm;
+            if (!lineVisible)
+            {
+                lineLost = 1;
+                lostThisStep = 1;
+            }
         }
         if (car.finished && finishTime_ms == 0)
         {
@@ -167,29 +207,32 @@ CMODEL_CYCLIC()
         }
     }
 
-    /* Assertions */
-    uint8_t result = 1;
+    peakLineOffset_mm = stepLineOffset_mm > peakLineOffset_mm ? stepLineOffset_mm : peakLineOffset_mm;
+
+    /* Verification */
     if (cruiseEnabled)
     {
-        if (lineLost)
+        CppModel_verifyRequirement(self, "LCC-PERF-002");
+        CppModel_updateResponse(finishInTimeRule, localTime == 0, car.finished);
+
+        if (!finishedBeforeStep)
         {
-            result = 0;
+            const CppModelCondition_ts lineKept = {!lostThisStep, lineVisibleLimit_mm - stepLineOffset_mm};
+            CppModel_verifyRequirement(self, "LCC-SAF-001");
+            CppModel_updateAlways(neverLoseLineRule, lineKept);
         }
-        if (localTime / 1000.0 > timeLimit_s && !car.finished)
+        if (car.finished)
         {
-            result = 0;
-        }
-        if (car.finished && peakTightCurveSpeed > curveSlowdown * peakStraightSpeed)
-        {
-            result = 0;
+            CppModel_verifyRequirement(self, "LCC-PERF-003");
+            CppModel_updateAlways(curveSlowdownRule, CppModel_atMost(peakTightCurveSpeed, curveSlowdown * peakStraightSpeed));
         }
     }
-    else if (localTime == SCENARIO_MS - STEP_MS && !lineLost)
+    else if (localTime == SCENARIO_MS - STEP_MS)
     {
-        result = 0;
+        const CppModelCondition_ts lineWasLost = {lineLost, peakLineOffset_mm - lineVisibleLimit_mm};
+        CppModel_updateAlways(cruiseOffLosesLineRule, lineWasLost);
     }
 
-    CppModel_setOutputU8(self, "CppModel.StepResult", result);
     CppModel_setOutputU8(self, "internalStepNumber", (uint8_t)scenario);
     CppModel_setOutputF64(self, "Distance [m]", car.distance);
     CppModel_setOutputF64(self, "LateralOffset [mm]", car.lateral_offset * 1000.0);
@@ -207,4 +250,16 @@ CMODEL_CYCLIC()
     CppModel_setOutputF64(self, "FinishTime [s]", finishTime_ms / 1000.0);
 }
 
-CMODEL_SIMULATE("CLineCruiseSim", SCENARIO_COUNT *SCENARIO_MS, STEP_MS)
+int main(void)
+{
+    CModelSimulation_ts *simulation = CppModel_create("CLineCruiseSim", SCENARIO_COUNT * SCENARIO_MS, STEP_MS);
+    int result;
+    if (simulation == NULL)
+        return 1;
+    CppModel_setInitFunction(simulation, Init);
+    CppModel_setRunStepFunction(simulation, RunCyclic);
+    CppModel_Simulate(simulation);
+    result = CppModel_getSimulationResult(simulation);
+    CppModel_destroy(simulation);
+    return result == 0 ? 0 : 1;
+}
