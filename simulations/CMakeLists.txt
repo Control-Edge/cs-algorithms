@@ -73,3 +73,15 @@ add_negative_test(LineCruiseNoSlowdown CLineCruiseSim line-cruise-no-slowdown.js
 add_negative_test(LineCruiseLowPower CLineCruiseSim line-cruise-low-power.json)
 # LCC-PERF-003: the car brakes too little for the tight curve, but keeps the line and finishes in time
 add_negative_test(LineCruiseLateBraking CLineCruiseSim line-cruise-late-braking.json)
+
+# ---- Documentation ----
+# PublishDocs checks the MkDocs project at the repository root (mkdocs.yml and docs/)
+# and, without --check, publishes it to the workspace's documentation (see Linux CI).
+add_executable(PublishDocs ../tools/PublishDocs.c)
+target_link_libraries(PublishDocs PRIVATE cppmodel::cppmodel)
+cppmodel_deploy_runtime(PublishDocs)
+if (EXISTS ${CMAKE_SOURCE_DIR}/mkdocs.yml)
+    # Every relative link and image must resolve inside docs/; needs no sign-in
+    add_test(NAME DocsCheck
+             COMMAND PublishDocs --project Control-System-Algorithms --docs ${CMAKE_SOURCE_DIR} --check)
+endif()

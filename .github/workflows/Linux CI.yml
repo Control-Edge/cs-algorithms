@@ -62,3 +62,12 @@ jobs:
           CPPMODEL_USERNAME: ${{ secrets.CPPMODEL_USERNAME }}
           CPPMODEL_PASSWORD: ${{ secrets.CPPMODEL_PASSWORD }}
         run: ctest --output-on-failure
+      - name: Publish documentation to the CppModel workspace
+        # Once per push to main, after every test passed; replaces the project's whole documentation set
+        if: matrix.lib == 'gcc12' && hashFiles('mkdocs.yml') != ''
+        timeout-minutes: 5
+        env:
+          CPPMODEL_USERNAME: ${{ secrets.CPPMODEL_USERNAME }}
+          CPPMODEL_PASSWORD: ${{ secrets.CPPMODEL_PASSWORD }}
+          CPPMODEL_LOGIN_TIMEOUT: "0"
+        run: ./build/simulations/PublishDocs --project Control-System-Algorithms --docs .
