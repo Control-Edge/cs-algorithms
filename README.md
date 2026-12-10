@@ -13,18 +13,23 @@ This project uses CppModel framework for simulation and testing of the algorithm
 
 ## How to use
 
-1. Download latest CppModel libraries from your workspace and place them in the `dependencies/` directory.
-2. Configure and build the project using CMake:
+1. Download the CppModel SDK archive for your platform from the [latest cppmodel-sdk release](https://github.com/Control-Edge/cppmodel-sdk/releases/latest) (`Linux-x86_64`, `Linux-aarch64`, `macOS-universal`, `Windows-x64` or `Windows-ARM64`) and extract its contents into the `dependencies/` directory, e.g. on Linux:
    ```bash
-   mkdir build
-   cd build
-   cmake ..
-   make
+   mkdir -p dependencies
+   tar -xzf CppModel-<version>-Linux-x86_64.tar.gz -C dependencies --strip-components=1
    ```
-3. Run the simulation:
+2. Configure and build the project with CMake (3.25+) and a C++17 compiler:
    ```bash
-   ./simulation_executable
+   cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+   cmake --build build --config RelWithDebInfo
    ```
+3. Run the simulations. They submit their results to your CppModel workspace, so set your credentials first:
+   ```bash
+   export CPPMODEL_USERNAME=your-username
+   export CPPMODEL_PASSWORD=your-password
+   ctest --test-dir build -C RelWithDebInfo --output-on-failure
+   ```
+   Or run a single simulation directly, e.g. `./build/simulations/CPidSystemSim` (`CppPidSystemSim`, `CLineCruiseSim`). With Visual Studio the executables are under `build/simulations/RelWithDebInfo/`.
 4. Adjust parameters and setpoints in the simulation code or through the CppModel workspace to test different scenarios.
 
 ## Repository Structure

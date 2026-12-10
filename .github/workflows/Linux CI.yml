@@ -42,7 +42,11 @@ jobs:
 
       - name: Download and extract CppModel libraries
         run: |
-          curl -fsSL https://download.cppmodel.com/CppModel-0.9.1-Linux-x86_64.tar.gz -o cppmodel.tar.gz
+          # Latest release of Control-Edge/cppmodel-sdk (asset names carry the version)
+          tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/Control-Edge/cppmodel-sdk/releases/latest)
+          tag=${tag##*/}
+          echo "CppModel SDK ${tag}"
+          curl -fsSL "https://github.com/Control-Edge/cppmodel-sdk/releases/download/${tag}/CppModel-${tag#v}-Linux-x86_64.tar.gz" -o cppmodel.tar.gz
           mkdir -p dependencies
           tar -xzf cppmodel.tar.gz -C dependencies --strip-components=1
           rm cppmodel.tar.gz

@@ -18,7 +18,7 @@ Out of scope:
 ```
 algorithms/<algorithm-name>/   one folder per algorithm, kebab-case
 simulations/                   one .c and/or .cpp per scenario
-dependencies/                  prebuilt CppModel libraries (gitignored)
+dependencies/                  prebuilt CppModel SDK from cppmodel-sdk releases (gitignored)
 ```
 
 Naming conventions already in use, please match them:
@@ -29,24 +29,16 @@ Naming conventions already in use, please match them:
 
 ## Building and running locally
 
-See the [How to use](README.md#how-to-use) section in the README for the build steps.
+See the [How to use](README.md#how-to-use) section in the README for getting the CppModel SDK from the [cppmodel-sdk releases](https://github.com/Control-Edge/cppmodel-sdk/releases/latest), building, and running the simulations.
 
-The simulations connect to a CppModel workspace at runtime, so they need credentials:
-
-```bash
-export CPPMODEL_USERNAME=your-username
-export CPPMODEL_PASSWORD=your-password
-ctest --output-on-failure   # from the build/ directory
-```
-
-Without credentials the simulations will fail when they reach the API connector — that's expected.
+Every simulation run submits its results to a CppModel workspace, so `CPPMODEL_USERNAME` and `CPPMODEL_PASSWORD` must be set. There is no offline mode: without credentials (or without network access to the workspace) a simulation fails at login, which is expected and not a bug in your algorithm.
 
 ## Adding a new algorithm
 
 1. Create `algorithms/<your-algorithm-name>/` with your C and/or C++ sources.
 2. Add a simulation under `simulations/` that exercises the algorithm against a meaningful scenario.
 3. Register the simulation in [simulations/CMakeLists.txt](simulations/CMakeLists.txt) using `add_simulation_test(<name> <sources...>)`.
-4. Build locally and run `ctest --output-on-failure` to confirm it passes.
+4. Build locally and run `ctest --test-dir build -C RelWithDebInfo --output-on-failure` to confirm it passes.
 5. Open a PR and confirm all three CI workflows (Linux / macOS / Windows) pass before requesting review.
 
 Add a short header comment at the top of each source file describing inputs, outputs, and any assumptions (sample rate, units, saturation behavior, etc.).
@@ -55,7 +47,7 @@ Add a short header comment at the top of each source file describing inputs, out
 
 - **C**: C99, snake_case for functions and struct fields.
 - **C++**: C++17, PascalCase for types and methods, camelCase for local variables. Match the style already in [PIDController.cpp](algorithms/pid-controller/PIDController.cpp) and similar files.
-- **External dependencies**: limited to CppModel, OpenSSL, zlib, and ixwebsocket. Don't introduce new third-party libraries without discussing first.
+- **External dependencies**: limited to the CppModel SDK (a single shared library that bundles its own networking and TLS dependencies, plus `nlohmann/json` headers). Don't introduce new third-party libraries without discussing first.
 - **Formatting**: no `.clang-format` is enforced — match the surrounding file's indentation and brace style.
 
 ## Pull request rules

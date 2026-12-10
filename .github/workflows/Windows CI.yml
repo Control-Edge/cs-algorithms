@@ -47,7 +47,11 @@ jobs:
           submodules: recursive
       - name: Download and extract CppModel libraries
         run: |
-          curl -fsSL https://download.cppmodel.com/CppModel-0.9.1-Windows-x64.zip -o cppmodel.zip
+          # Latest release of Control-Edge/cppmodel-sdk (asset names carry the version)
+          tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/Control-Edge/cppmodel-sdk/releases/latest)
+          tag=${tag##*/}
+          echo "CppModel SDK ${tag}"
+          curl -fsSL "https://github.com/Control-Edge/cppmodel-sdk/releases/download/${tag}/CppModel-${tag#v}-Windows-x64.zip" -o cppmodel.zip
           unzip -q cppmodel.zip
           mkdir -p dependencies
           cp -r CppModel-*-Windows-x64/* dependencies/
@@ -81,7 +85,11 @@ jobs:
           submodules: recursive
       - name: Download and extract CppModel libraries
         run: |
-          Invoke-WebRequest -Uri https://download.cppmodel.com/CppModel-0.9.1-Windows-x64.zip -OutFile cppmodel.zip
+          # Latest release of Control-Edge/cppmodel-sdk (asset names carry the version)
+          $latest = Invoke-WebRequest -Uri https://github.com/Control-Edge/cppmodel-sdk/releases/latest -Method Head
+          $tag = ($latest.BaseResponse.RequestMessage.RequestUri.AbsoluteUri -split '/')[-1]
+          Write-Host "CppModel SDK $tag"
+          Invoke-WebRequest -Uri "https://github.com/Control-Edge/cppmodel-sdk/releases/download/$tag/CppModel-$($tag.TrimStart('v'))-Windows-x64.zip" -OutFile cppmodel.zip
           Expand-Archive -Path cppmodel.zip -DestinationPath cppmodel_extracted
           New-Item -ItemType Directory -Force -Path dependencies | Out-Null
           Copy-Item -Path "cppmodel_extracted\CppModel-*-Windows-x64\*" -Destination dependencies -Recurse -Force
